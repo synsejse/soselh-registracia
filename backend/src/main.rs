@@ -3,11 +3,12 @@
 #[macro_use]
 extern crate rocket;
 
+mod auth;
+mod config;
 mod db;
 mod models;
 mod routes;
 mod schema;
-mod config;
 
 use config::AppConfig;
 use diesel::prelude::*;
@@ -29,7 +30,10 @@ pub struct AppState {
 async fn load_initial_state(
     rocket: rocket::Rocket<rocket::Build>,
 ) -> rocket::Rocket<rocket::Build> {
-    let config = rocket.state::<AppConfig>().expect("AppConfig not managed").clone();
+    let config = rocket
+        .state::<AppConfig>()
+        .expect("AppConfig not managed")
+        .clone();
 
     let enabled = rocket::tokio::task::spawn_blocking(move || {
         let mut conn = diesel::MysqlConnection::establish(&config.database_url)
@@ -98,6 +102,15 @@ fn rocket() -> rocket::Rocket<rocket::Build> {
                 registration::admin::export_registrations_excel,
                 registration::admin::confirm_registration,
                 registration::admin::delete_registration,
+                registration::setup::list_fields,
+                registration::setup::create_field,
+                registration::setup::update_field,
+                registration::setup::delete_field,
+                registration::setup::list_sessions,
+                registration::setup::create_session,
+                registration::setup::update_session,
+                registration::setup::delete_session,
+                registration::setup::delete_all_registrations,
             ],
         )
         .mount("/", FileServer::from(&config.static_dir))

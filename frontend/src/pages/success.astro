@@ -108,6 +108,8 @@ import Logo from "../icons/Logo.astro";
     </main>
 
     <script>
+        import { escapeHtml, formatDateWithDay } from "../lib/format";
+
         // Get registration details from localStorage if available
         const registrationData = localStorage.getItem("lastRegistration");
 
@@ -143,7 +145,7 @@ import Logo from "../icons/Logo.astro";
                                 "bg-white rounded-xl border border-[#d4af37]/30 shadow-sm overflow-hidden";
 
                             const turnusText = session.turnus
-                                ? `<div class="bg-[#d4af37]/10 text-[#d4af37] font-bold text-xs uppercase px-4 py-1 border-b border-[#d4af37]/20">${session.turnus}. turnus</div>`
+                                ? `<div class="bg-[#d4af37]/10 text-[#d4af37] font-bold text-xs uppercase px-4 py-1 border-b border-[#d4af37]/20">${escapeHtml(session.turnus)}. turnus</div>`
                                 : "";
 
                             // Get icon HTML from templates
@@ -160,18 +162,18 @@ import Logo from "../icons/Logo.astro";
                                 <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div class="flex flex-col gap-1">
                                         <span class="text-xs text-gray-500 font-bold uppercase tracking-wider">Odbor</span>
-                                        <span class="text-lg font-bold text-gray-900">${session.fieldCode} - ${session.fieldName}</span>
+                                        <span class="text-lg font-bold text-gray-900">${escapeHtml(session.fieldCode)} - ${escapeHtml(session.fieldName)}</span>
                                     </div>
                                     <div class="flex flex-col gap-1">
                                         <span class="text-xs text-gray-500 font-bold uppercase tracking-wider">Termín</span>
                                         <div class="flex flex-col">
                                             <span class="text-lg font-bold text-gray-900 flex items-center gap-2">
                                                 ${calendarIcon}
-                                                ${session.date}
+                                                ${escapeHtml(formatDateWithDay(session.date))}
                                             </span>
                                             <span class="text-base font-medium text-gray-600 flex items-center gap-2">
                                                 ${clockIcon}
-                                                ${session.startTime} - ${session.endTime}
+                                                ${escapeHtml(session.startTime)} - ${escapeHtml(session.endTime)}
                                             </span>
                                         </div>
                                     </div>

@@ -12,6 +12,16 @@ diesel::table! {
 }
 
 diesel::table! {
+    fields (id) {
+        id -> Integer,
+        #[max_length = 20]
+        code -> Varchar,
+        #[max_length = 100]
+        name -> Varchar,
+    }
+}
+
+diesel::table! {
     registrations (id) {
         id -> Integer,
         session_id -> Integer,
@@ -35,10 +45,7 @@ diesel::table! {
 diesel::table! {
     sessions (id) {
         id -> Integer,
-        #[max_length = 3]
-        field_code -> Varchar,
-        #[max_length = 100]
-        field_name -> Varchar,
+        field_id -> Integer,
         session_date -> Date,
         start_time -> Time,
         end_time -> Time,
@@ -57,5 +64,12 @@ diesel::table! {
 }
 
 diesel::joinable!(registrations -> sessions (session_id));
+diesel::joinable!(sessions -> fields (field_id));
 
-diesel::allow_tables_to_appear_in_same_query!(admin_sessions, registrations, sessions, settings,);
+diesel::allow_tables_to_appear_in_same_query!(
+    admin_sessions,
+    fields,
+    registrations,
+    sessions,
+    settings,
+);

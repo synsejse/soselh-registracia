@@ -1,0 +1,839 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import Logo from "../../icons/Logo.astro";
+
+const inputClass =
+    "w-full px-4 py-3 border-2 border-gray-200 rounded-lg text-base bg-gray-50 transition-all duration-200 focus:outline-none focus:border-yellow-500 focus:bg-white focus:ring-4 focus:ring-yellow-500/10";
+const labelClass = "block font-semibold text-gray-800 mb-2 text-sm";
+const sectionClass =
+    "bg-white rounded-2xl shadow-sm border border-gray-200 p-6 sm:p-10 mb-10";
+const headingClass =
+    "text-2xl sm:text-3xl font-bold text-gray-900 pb-4 border-b-4 border-yellow-500 inline-block";
+const primaryBtn =
+    "px-6 py-3 bg-gradient-to-br from-yellow-500 to-yellow-600 text-white rounded-xl font-bold uppercase tracking-wider shadow-lg shadow-yellow-500/30 hover:from-yellow-600 hover:to-yellow-700 hover:-translate-y-0.5 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none";
+const secondaryBtn =
+    "px-6 py-3 bg-gray-200 text-gray-800 rounded-xl font-bold uppercase tracking-wider hover:bg-gray-300 transition-all duration-300";
+---
+
+<Layout title="Admin - Nastavenia termínov">
+    <main
+        class="min-h-screen w-full bg-gradient-to-br from-gray-100 to-gray-300 py-8 px-4 sm:px-6 lg:px-8 flex justify-center items-start"
+    >
+        <div class="max-w-[1200px] w-full flex flex-col">
+            <div
+                class="flex flex-col md:flex-row justify-between items-center mb-8 gap-6 p-6 sm:p-8 bg-white rounded-2xl shadow-sm border border-gray-200"
+            >
+                <div class="flex flex-col md:flex-row items-center gap-5">
+                    <Logo
+                        class="h-16 w-auto"
+                        aria-label="Logo SOŠ Elektrotechnická"
+                    />
+                    <h1
+                        class="text-2xl sm:text-3xl md:text-4xl font-bold bg-gradient-to-br from-[#667eea] to-[#764ba2] text-transparent bg-clip-text text-center md:text-left"
+                    >
+                        Nastavenia termínov
+                    </h1>
+                </div>
+                <div class="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
+                    <a
+                        href="/admin/manage"
+                        class="w-full md:w-auto text-center px-6 py-3 bg-gradient-to-br from-blue-500 to-blue-600 text-white rounded-xl font-bold uppercase tracking-wider shadow-lg shadow-blue-500/30 hover:-translate-y-1 transition-all duration-300"
+                        >← Prihlásenia</a
+                    >
+                    <button
+                        id="logout-btn"
+                        class="w-full md:w-auto px-6 py-3 bg-gradient-to-br from-red-500 to-red-600 text-white rounded-xl font-bold uppercase tracking-wider shadow-lg shadow-red-500/30 hover:-translate-y-1 transition-all duration-300"
+                        >Odhlásiť sa</button
+                    >
+                </div>
+            </div>
+
+            <div
+                id="status-message"
+                class="hidden p-5 rounded-xl mb-8 text-center font-bold text-lg shadow-sm border-2"
+            >
+            </div>
+
+            <!-- Yearly checklist -->
+            <div
+                class="bg-yellow-50 border-2 border-yellow-400 rounded-2xl p-6 sm:p-8 mb-10"
+            >
+                <h2 class="text-xl font-bold text-gray-900 mb-4">
+                    Postup pre nový školský rok
+                </h2>
+                <ol
+                    class="list-decimal pl-6 space-y-2 text-gray-800 font-medium"
+                >
+                    <li>
+                        Na stránke <a
+                            href="/admin/manage"
+                            class="text-yellow-700 underline font-semibold"
+                            >Prihlásenia</a
+                        > si stiahnite minuloročné prihlásenia do Excelu (ak ich
+                        ešte potrebujete).
+                    </li>
+                    <li>
+                        Dole na tejto stránke vymažte všetky staré prihlásenia.
+                    </li>
+                    <li>
+                        Upravte odbory a termíny (dátumy, časy, kapacitu). Staré
+                        termíny môžete upraviť alebo zmazať a pridať nové.
+                    </li>
+                    <li>
+                        Na stránke <a
+                            href="/admin/manage"
+                            class="text-yellow-700 underline font-semibold"
+                            >Prihlásenia</a
+                        > zapnite prihlasovanie.
+                    </li>
+                </ol>
+            </div>
+
+            <!-- Sessions -->
+            <section class={sectionClass}>
+                <div
+                    class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6"
+                >
+                    <h2 class={headingClass}>Termíny a turnusy</h2>
+                    <button id="add-session-btn" class={primaryBtn}>
+                        + Pridať termín
+                    </button>
+                </div>
+                <p class="text-gray-600 mb-8 max-w-3xl">
+                    Každý termín patrí do jedného turnusu. Žiak si v každom
+                    turnuse môže vybrať najviac jeden termín. Rozsah dátumov
+                    turnusu sa na prihlasovacej stránke zobrazí automaticky
+                    podľa jeho termínov.
+                </p>
+                <div id="sessions-list">
+                    <p class="text-center text-gray-500 p-6">Načítavam...</p>
+                </div>
+            </section>
+
+            <!-- Fields -->
+            <section class={sectionClass}>
+                <div
+                    class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6"
+                >
+                    <h2 class={headingClass}>Odbory</h2>
+                    <button id="add-field-btn" class={primaryBtn}>
+                        + Pridať odbor
+                    </button>
+                </div>
+                <p class="text-gray-600 mb-8 max-w-3xl">
+                    Skratka (napr. ELE) sa zobrazuje pri termíne a v exporte.
+                    Môže mať najviac 20 znakov. Zmena názvu sa prejaví vo
+                    všetkých termínoch daného odboru.
+                </p>
+                <div id="fields-list">
+                    <p class="text-center text-gray-500 p-6">Načítavam...</p>
+                </div>
+            </section>
+
+            <!-- Danger zone -->
+            <section
+                class="bg-white rounded-2xl shadow-sm border-2 border-red-300 p-6 sm:p-10 mb-10"
+            >
+                <h2
+                    class="text-2xl sm:text-3xl font-bold text-red-700 mb-4 pb-4 border-b-4 border-red-500 inline-block"
+                >
+                    Vymazať všetky prihlásenia
+                </h2>
+                <p class="text-gray-700 mb-6 max-w-3xl">
+                    Natrvalo vymaže <strong>všetky</strong> prihlásenia žiakov (potvrdené
+                    aj nepotvrdené). Termíny a odbory zostanú zachované. Pred vymazaním
+                    si prihlásenia stiahnite do Excelu. Pre potvrdenie napíšte
+                    <strong class="font-mono">VYMAZAŤ</strong>.
+                </p>
+                <div class="flex flex-col sm:flex-row gap-4 max-w-xl">
+                    <input
+                        type="text"
+                        id="clear-confirm-input"
+                        placeholder="VYMAZAŤ"
+                        autocomplete="off"
+                        class={inputClass}
+                    />
+                    <button
+                        id="clear-btn"
+                        disabled
+                        class="px-6 py-3 bg-gradient-to-br from-red-500 to-red-600 text-white rounded-xl font-bold uppercase tracking-wider shadow-lg shadow-red-500/30 hover:from-red-600 hover:to-red-700 transition-all duration-300 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed"
+                        >Vymazať všetko</button
+                    >
+                </div>
+            </section>
+
+            <div
+                class="mt-auto pt-6 text-center text-gray-500 font-semibold text-sm"
+            >
+                <span>Kristián Kekeš & SOŠ Elektrotechnická</span>
+            </div>
+        </div>
+
+        <!-- Session modal -->
+        <div
+            id="session-modal"
+            class="hidden fixed inset-0 z-50 flex items-center justify-center p-4"
+        >
+            <div
+                class="modal-backdrop absolute inset-0 bg-black/50 backdrop-blur-sm"
+            >
+            </div>
+            <form
+                id="session-form"
+                class="relative bg-white rounded-2xl shadow-2xl p-8 max-w-lg w-full border border-gray-200 max-h-[95vh] overflow-y-auto animate-[slideUp_0.3s_ease-out]"
+            >
+                <h3
+                    id="session-modal-title"
+                    class="text-2xl font-bold text-gray-900 mb-6 text-center"
+                >
+                    Pridať termín
+                </h3>
+                <div class="grid grid-cols-2 gap-5 mb-8">
+                    <div class="col-span-2">
+                        <label for="session-field" class={labelClass}
+                            >Odbor</label
+                        >
+                        <select id="session-field" required class={inputClass}
+                        ></select>
+                    </div>
+                    <div>
+                        <label for="session-turnus" class={labelClass}
+                            >Turnus (číslo)</label
+                        >
+                        <input
+                            type="number"
+                            id="session-turnus"
+                            required
+                            min="1"
+                            max="99"
+                            class={inputClass}
+                        />
+                    </div>
+                    <div>
+                        <label for="session-date" class={labelClass}
+                            >Dátum</label
+                        >
+                        <input
+                            type="date"
+                            id="session-date"
+                            required
+                            class={inputClass}
+                        />
+                    </div>
+                    <div>
+                        <label for="session-start" class={labelClass}
+                            >Začiatok</label
+                        >
+                        <input
+                            type="time"
+                            id="session-start"
+                            required
+                            class={inputClass}
+                        />
+                    </div>
+                    <div>
+                        <label for="session-end" class={labelClass}
+                            >Koniec</label
+                        >
+                        <input
+                            type="time"
+                            id="session-end"
+                            required
+                            class={inputClass}
+                        />
+                    </div>
+                    <div class="col-span-2">
+                        <label for="session-capacity" class={labelClass}
+                            >Kapacita (počet miest)</label
+                        >
+                        <input
+                            type="number"
+                            id="session-capacity"
+                            required
+                            min="1"
+                            class={inputClass}
+                        />
+                    </div>
+                </div>
+                <p
+                    id="session-form-error"
+                    class="hidden mb-6 p-3 rounded-lg bg-red-100 text-red-800 border border-red-400 font-semibold text-center"
+                >
+                </p>
+                <div class="flex gap-4 justify-center">
+                    <button type="button" class={`modal-cancel ${secondaryBtn}`}
+                        >Zrušiť</button
+                    >
+                    <button type="submit" class={primaryBtn}>Uložiť</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Field modal -->
+        <div
+            id="field-modal"
+            class="hidden fixed inset-0 z-50 flex items-center justify-center p-4"
+        >
+            <div
+                class="modal-backdrop absolute inset-0 bg-black/50 backdrop-blur-sm"
+            >
+            </div>
+            <form
+                id="field-form"
+                class="relative bg-white rounded-2xl shadow-2xl p-8 max-w-lg w-full border border-gray-200 animate-[slideUp_0.3s_ease-out]"
+            >
+                <h3
+                    id="field-modal-title"
+                    class="text-2xl font-bold text-gray-900 mb-6 text-center"
+                >
+                    Pridať odbor
+                </h3>
+                <div class="space-y-5 mb-8">
+                    <div>
+                        <label for="field-code" class={labelClass}
+                            >Skratka (najviac 20 znakov)</label
+                        >
+                        <input
+                            type="text"
+                            id="field-code"
+                            required
+                            maxlength="20"
+                            placeholder="napr. ELE"
+                            class={inputClass}
+                        />
+                    </div>
+                    <div>
+                        <label for="field-name" class={labelClass}>Názov</label>
+                        <input
+                            type="text"
+                            id="field-name"
+                            required
+                            maxlength="100"
+                            placeholder="napr. Elektrotechnika"
+                            class={inputClass}
+                        />
+                    </div>
+                </div>
+                <p
+                    id="field-form-error"
+                    class="hidden mb-6 p-3 rounded-lg bg-red-100 text-red-800 border border-red-400 font-semibold text-center"
+                >
+                </p>
+                <div class="flex gap-4 justify-center">
+                    <button type="button" class={`modal-cancel ${secondaryBtn}`}
+                        >Zrušiť</button
+                    >
+                    <button type="submit" class={primaryBtn}>Uložiť</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Confirmation modal -->
+        <div
+            id="confirm-modal"
+            class="hidden fixed inset-0 z-50 flex items-center justify-center p-4"
+        >
+            <div
+                class="modal-backdrop absolute inset-0 bg-black/50 backdrop-blur-sm"
+            >
+            </div>
+            <div
+                class="relative bg-white rounded-2xl shadow-2xl p-8 max-w-md w-full border border-gray-200 animate-[slideUp_0.3s_ease-out]"
+            >
+                <h3
+                    id="confirm-title"
+                    class="text-2xl font-bold text-gray-900 mb-4 text-center"
+                >
+                </h3>
+                <p id="confirm-message" class="text-gray-600 text-center mb-8">
+                </p>
+                <div class="flex gap-4 justify-center">
+                    <button
+                        type="button"
+                        id="confirm-cancel"
+                        class={secondaryBtn}>Zrušiť</button
+                    >
+                    <button
+                        type="button"
+                        id="confirm-ok"
+                        class="px-6 py-3 bg-gradient-to-br from-red-500 to-red-600 text-white rounded-xl font-bold uppercase tracking-wider shadow-lg hover:from-red-600 hover:to-red-700 transition-all duration-300"
+                        >Zmazať</button
+                    >
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        import {
+            api,
+            type AdminSession,
+            type Field,
+            type SessionRequest,
+        } from "../../lib/api";
+        import {
+            escapeHtml,
+            formatDateWithDay,
+            groupByTurnus,
+            turnusLabel,
+        } from "../../lib/format";
+
+        let fields: Field[] = [];
+        let sessions: AdminSession[] = [];
+
+        const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
+            document.getElementById(id) as T;
+
+        // ------------------------------------------------------------------
+        // Messages and modals
+        // ------------------------------------------------------------------
+
+        let messageTimer: number | undefined;
+        function showMessage(message: string, type: "success" | "error") {
+            const el = $("status-message");
+            const typeClasses =
+                type === "success"
+                    ? "bg-green-100 text-green-800 border-green-500"
+                    : "bg-red-100 text-red-800 border-red-500";
+            el.className = `p-5 rounded-xl mb-8 text-center font-bold text-lg shadow-sm border-2 ${typeClasses}`;
+            el.textContent = message;
+            el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            clearTimeout(messageTimer);
+            messageTimer = window.setTimeout(
+                () => el.classList.add("hidden"),
+                6000,
+            );
+        }
+
+        function openModal(id: string) {
+            $(id).classList.remove("hidden");
+        }
+
+        function closeModal(id: string) {
+            $(id).classList.add("hidden");
+        }
+
+        // Cancel buttons and backdrops close their modal
+        document.querySelectorAll(".modal-cancel, .modal-backdrop").forEach((el) =>
+            el.addEventListener("click", () =>
+                el.closest(".fixed")?.classList.add("hidden"),
+            ),
+        );
+
+        function confirmDelete(title: string, message: string): Promise<boolean> {
+            return new Promise((resolve) => {
+                $("confirm-title").textContent = title;
+                $("confirm-message").textContent = message;
+                openModal("confirm-modal");
+                const done = (result: boolean) => {
+                    closeModal("confirm-modal");
+                    $("confirm-ok").removeEventListener("click", onOk);
+                    $("confirm-cancel").removeEventListener("click", onCancel);
+                    resolve(result);
+                };
+                const onOk = () => done(true);
+                const onCancel = () => done(false);
+                $("confirm-ok").addEventListener("click", onOk);
+                $("confirm-cancel").addEventListener("click", onCancel);
+            });
+        }
+
+        function showFormError(id: string, message: string | null) {
+            const el = $(id);
+            el.textContent = message ?? "";
+            el.classList.toggle("hidden", !message);
+        }
+
+        // ------------------------------------------------------------------
+        // Loading and rendering
+        // ------------------------------------------------------------------
+
+        async function loadAll() {
+            try {
+                [fields, sessions] = await Promise.all([
+                    api.admin.getFields(),
+                    api.admin.getSessions(),
+                ]);
+                renderSessions();
+                renderFields();
+            } catch (error: any) {
+                showMessage(error.message || "Chyba pri načítaní", "error");
+            }
+        }
+
+        const thClass =
+            "bg-gray-800 p-3 sm:p-4 text-left font-bold text-white text-xs uppercase tracking-wider whitespace-nowrap";
+        const tdClass = "p-3 sm:p-4 border-b border-gray-200 text-gray-800";
+        const smallBtn =
+            "px-3 py-1.5 rounded-lg text-sm font-bold transition-colors whitespace-nowrap";
+
+        function renderSessions() {
+            const container = $("sessions-list");
+            if (sessions.length === 0) {
+                container.innerHTML =
+                    '<p class="p-6 text-center text-blue-800 bg-blue-100 border-2 border-blue-500 rounded-lg font-bold">Zatiaľ nie sú pridané žiadne termíny. Kliknite na „Pridať termín“.</p>';
+                return;
+            }
+
+            container.innerHTML = groupByTurnus(sessions, (s) => s)
+                .map(
+                    (group) => `
+                <div class="mb-8 border-2 border-gray-200 rounded-xl overflow-hidden">
+                    <h3 class="text-lg font-bold text-gray-900 p-4 bg-gray-50 border-l-4 border-yellow-500">${escapeHtml(turnusLabel(group))}</h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full border-collapse">
+                            <thead><tr>
+                                <th class="${thClass}">Odbor</th>
+                                <th class="${thClass}">Dátum</th>
+                                <th class="${thClass}">Čas</th>
+                                <th class="${thClass}">Prihlásení / kapacita</th>
+                                <th class="${thClass} text-right">Akcie</th>
+                            </tr></thead>
+                            <tbody>
+                            ${group.items
+                                .map(
+                                    (s) => `
+                                <tr class="hover:bg-yellow-50">
+                                    <td class="${tdClass}">
+                                        <span class="font-bold text-white bg-yellow-500 px-2 py-0.5 rounded text-sm mr-2">${escapeHtml(s.field_code)}</span>
+                                        <span class="font-semibold">${escapeHtml(s.field_name)}</span>
+                                    </td>
+                                    <td class="${tdClass} whitespace-nowrap">${escapeHtml(formatDateWithDay(s.session_date))}</td>
+                                    <td class="${tdClass} whitespace-nowrap">${escapeHtml(s.start_time)} - ${escapeHtml(s.end_time)}</td>
+                                    <td class="${tdClass} whitespace-nowrap">
+                                        <span class="font-bold">${s.confirmed_count} / ${s.max_capacity}</span>
+                                        ${s.pending_count > 0 ? `<span class="text-sm text-red-500 font-semibold ml-1">(+${s.pending_count} čaká)</span>` : ""}
+                                    </td>
+                                    <td class="${tdClass}">
+                                        <div class="flex gap-2 justify-end">
+                                            <button class="session-edit ${smallBtn} bg-blue-100 text-blue-800 hover:bg-blue-200" data-id="${s.id}">Upraviť</button>
+                                            <button class="session-copy ${smallBtn} bg-gray-100 text-gray-800 hover:bg-gray-200" data-id="${s.id}" title="Vytvorí nový termín s rovnakými údajmi">Kopírovať</button>
+                                            <button class="session-delete ${smallBtn} bg-red-100 text-red-700 hover:bg-red-200" data-id="${s.id}">Zmazať</button>
+                                        </div>
+                                    </td>
+                                </tr>`,
+                                )
+                                .join("")}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>`,
+                )
+                .join("");
+
+            const byId = (el: Element) =>
+                sessions.find(
+                    (s) => s.id === Number((el as HTMLElement).dataset.id),
+                )!;
+            container
+                .querySelectorAll(".session-edit")
+                .forEach((b) =>
+                    b.addEventListener("click", () =>
+                        openSessionModal(byId(b), "edit"),
+                    ),
+                );
+            container
+                .querySelectorAll(".session-copy")
+                .forEach((b) =>
+                    b.addEventListener("click", () =>
+                        openSessionModal(byId(b), "copy"),
+                    ),
+                );
+            container
+                .querySelectorAll(".session-delete")
+                .forEach((b) =>
+                    b.addEventListener("click", () => deleteSession(byId(b))),
+                );
+        }
+
+        function renderFields() {
+            const container = $("fields-list");
+            if (fields.length === 0) {
+                container.innerHTML =
+                    '<p class="p-6 text-center text-blue-800 bg-blue-100 border-2 border-blue-500 rounded-lg font-bold">Zatiaľ nie sú pridané žiadne odbory.</p>';
+                return;
+            }
+            const sessionCount = (id: number) =>
+                sessions.filter((s) => s.field_id === id).length;
+
+            container.innerHTML = `
+                <div class="overflow-x-auto border-2 border-gray-200 rounded-xl">
+                    <table class="w-full border-collapse">
+                        <thead><tr>
+                            <th class="${thClass}">Skratka</th>
+                            <th class="${thClass}">Názov</th>
+                            <th class="${thClass}">Počet termínov</th>
+                            <th class="${thClass} text-right">Akcie</th>
+                        </tr></thead>
+                        <tbody>
+                        ${fields
+                            .map(
+                                (f) => `
+                            <tr class="hover:bg-yellow-50">
+                                <td class="${tdClass}"><span class="font-bold text-white bg-yellow-500 px-2 py-0.5 rounded text-sm">${escapeHtml(f.code)}</span></td>
+                                <td class="${tdClass} font-semibold">${escapeHtml(f.name)}</td>
+                                <td class="${tdClass}">${sessionCount(f.id)}</td>
+                                <td class="${tdClass}">
+                                    <div class="flex gap-2 justify-end">
+                                        <button class="field-edit ${smallBtn} bg-blue-100 text-blue-800 hover:bg-blue-200" data-id="${f.id}">Upraviť</button>
+                                        <button class="field-delete ${smallBtn} bg-red-100 text-red-700 hover:bg-red-200" data-id="${f.id}">Zmazať</button>
+                                    </div>
+                                </td>
+                            </tr>`,
+                            )
+                            .join("")}
+                        </tbody>
+                    </table>
+                </div>`;
+
+            const byId = (el: Element) =>
+                fields.find(
+                    (f) => f.id === Number((el as HTMLElement).dataset.id),
+                )!;
+            container
+                .querySelectorAll(".field-edit")
+                .forEach((b) =>
+                    b.addEventListener("click", () => openFieldModal(byId(b))),
+                );
+            container
+                .querySelectorAll(".field-delete")
+                .forEach((b) =>
+                    b.addEventListener("click", () => deleteField(byId(b))),
+                );
+        }
+
+        // ------------------------------------------------------------------
+        // Sessions
+        // ------------------------------------------------------------------
+
+        let editingSessionId: number | null = null;
+
+        function openSessionModal(
+            session: AdminSession | null,
+            mode: "new" | "edit" | "copy",
+        ) {
+            if (fields.length === 0) {
+                showMessage(
+                    "Najprv pridajte aspoň jeden odbor (sekcia Odbory nižšie).",
+                    "error",
+                );
+                return;
+            }
+
+            editingSessionId = mode === "edit" ? session!.id : null;
+            $("session-modal-title").textContent =
+                mode === "edit"
+                    ? "Upraviť termín"
+                    : mode === "copy"
+                      ? "Kopírovať termín"
+                      : "Pridať termín";
+
+            const select = $<HTMLSelectElement>("session-field");
+            select.innerHTML = fields
+                .map(
+                    (f) =>
+                        `<option value="${f.id}">${escapeHtml(f.code)} - ${escapeHtml(f.name)}</option>`,
+                )
+                .join("");
+
+            const lastTurnus = sessions.length
+                ? Math.max(...sessions.map((s) => s.turnus))
+                : 1;
+            select.value = String(session?.field_id ?? fields[0].id);
+            $<HTMLInputElement>("session-turnus").value = String(
+                session?.turnus ?? lastTurnus,
+            );
+            $<HTMLInputElement>("session-date").value =
+                session?.session_date ?? "";
+            $<HTMLInputElement>("session-start").value =
+                session?.start_time ?? "08:00";
+            $<HTMLInputElement>("session-end").value =
+                session?.end_time ?? "09:30";
+            $<HTMLInputElement>("session-capacity").value = String(
+                session?.max_capacity ?? 10,
+            );
+            showFormError("session-form-error", null);
+            openModal("session-modal");
+        }
+
+        async function saveSession(e: Event) {
+            e.preventDefault();
+            const data: SessionRequest = {
+                field_id: Number($<HTMLSelectElement>("session-field").value),
+                turnus: Number($<HTMLInputElement>("session-turnus").value),
+                session_date: $<HTMLInputElement>("session-date").value,
+                start_time: $<HTMLInputElement>("session-start").value,
+                end_time: $<HTMLInputElement>("session-end").value,
+                max_capacity: Number(
+                    $<HTMLInputElement>("session-capacity").value,
+                ),
+            };
+            try {
+                if (editingSessionId !== null) {
+                    await api.admin.updateSession(editingSessionId, data);
+                } else {
+                    await api.admin.createSession(data);
+                }
+                closeModal("session-modal");
+                showMessage("Termín bol uložený", "success");
+                await loadAll();
+            } catch (error: any) {
+                showFormError(
+                    "session-form-error",
+                    error.message || "Termín sa nepodarilo uložiť",
+                );
+            }
+        }
+
+        async function deleteSession(session: AdminSession) {
+            const ok = await confirmDelete(
+                "Zmazať termín",
+                `Naozaj chcete zmazať termín ${session.field_code} (${formatDateWithDay(session.session_date)}, ${session.start_time})?`,
+            );
+            if (!ok) return;
+            try {
+                await api.admin.deleteSession(session.id);
+                showMessage("Termín bol zmazaný", "success");
+                await loadAll();
+            } catch (error: any) {
+                showMessage(
+                    error.message || "Termín sa nepodarilo zmazať",
+                    "error",
+                );
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // Fields
+        // ------------------------------------------------------------------
+
+        let editingFieldId: number | null = null;
+
+        function openFieldModal(field: Field | null) {
+            editingFieldId = field?.id ?? null;
+            $("field-modal-title").textContent = field
+                ? "Upraviť odbor"
+                : "Pridať odbor";
+            $<HTMLInputElement>("field-code").value = field?.code ?? "";
+            $<HTMLInputElement>("field-name").value = field?.name ?? "";
+            showFormError("field-form-error", null);
+            openModal("field-modal");
+            $<HTMLInputElement>("field-code").focus();
+        }
+
+        async function saveField(e: Event) {
+            e.preventDefault();
+            const data = {
+                code: $<HTMLInputElement>("field-code").value.trim(),
+                name: $<HTMLInputElement>("field-name").value.trim(),
+            };
+            try {
+                if (editingFieldId !== null) {
+                    await api.admin.updateField(editingFieldId, data);
+                } else {
+                    await api.admin.createField(data);
+                }
+                closeModal("field-modal");
+                showMessage("Odbor bol uložený", "success");
+                await loadAll();
+            } catch (error: any) {
+                showFormError(
+                    "field-form-error",
+                    error.message || "Odbor sa nepodarilo uložiť",
+                );
+            }
+        }
+
+        async function deleteField(field: Field) {
+            const ok = await confirmDelete(
+                "Zmazať odbor",
+                `Naozaj chcete zmazať odbor ${field.code} - ${field.name}?`,
+            );
+            if (!ok) return;
+            try {
+                await api.admin.deleteField(field.id);
+                showMessage("Odbor bol zmazaný", "success");
+                await loadAll();
+            } catch (error: any) {
+                showMessage(
+                    error.message || "Odbor sa nepodarilo zmazať",
+                    "error",
+                );
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // Clearing registrations
+        // ------------------------------------------------------------------
+
+        const CLEAR_WORD = "VYMAZAŤ";
+
+        async function clearRegistrations() {
+            if ($<HTMLInputElement>("clear-confirm-input").value.trim().toUpperCase() !== CLEAR_WORD) {
+                return;
+            }
+            try {
+                const deleted = await api.admin.deleteAllRegistrations();
+                $<HTMLInputElement>("clear-confirm-input").value = "";
+                $<HTMLButtonElement>("clear-btn").disabled = true;
+                showMessage(`Vymazaných prihlásení: ${deleted}`, "success");
+                await loadAll();
+            } catch (error: any) {
+                showMessage(
+                    error.message || "Prihlásenia sa nepodarilo vymazať",
+                    "error",
+                );
+            }
+        }
+
+        // ------------------------------------------------------------------
+        // Init
+        // ------------------------------------------------------------------
+
+        document.addEventListener("DOMContentLoaded", async () => {
+            try {
+                if (!(await api.admin.checkAuth())) {
+                    window.location.href = "/admin/login";
+                    return;
+                }
+            } catch {
+                window.location.href = "/admin/login";
+                return;
+            }
+
+            $("add-session-btn").addEventListener("click", () =>
+                openSessionModal(null, "new"),
+            );
+            $("add-field-btn").addEventListener("click", () =>
+                openFieldModal(null),
+            );
+            $("session-form").addEventListener("submit", saveSession);
+            $("field-form").addEventListener("submit", saveField);
+            $("clear-confirm-input").addEventListener("input", (e) => {
+                $<HTMLButtonElement>("clear-btn").disabled =
+                    (e.target as HTMLInputElement).value.trim().toUpperCase() !==
+                    CLEAR_WORD;
+            });
+            $("clear-btn").addEventListener("click", clearRegistrations);
+            $("logout-btn").addEventListener("click", async () => {
+                await api.admin.logout().catch(() => {});
+                window.location.href = "/admin/login";
+            });
+
+            loadAll();
+        });
+    </script>
+</Layout>
+
+<style>
+    @keyframes slideUp {
+        from {
+            opacity: 0;
+            transform: translateY(20px) scale(0.95);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+    }
+</style>

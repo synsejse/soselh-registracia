@@ -27,11 +27,18 @@ import FancyCheckbox from "../../components/FancyCheckbox.astro";
                         Správa prihlásení na odborové dni
                     </h1>
                 </div>
+                <div class="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
+                <a
+                    href="/admin/settings"
+                    class="w-full md:w-auto text-center px-6 py-3 bg-gradient-to-br from-[#667eea] to-[#764ba2] text-white rounded-xl font-bold uppercase tracking-wider shadow-lg shadow-indigo-500/30 hover:-translate-y-1 transition-all duration-300"
+                    >Nastavenia termínov</a
+                >
                 <button
                     id="logout-btn"
                     class="w-full md:w-auto px-6 py-3 bg-gradient-to-br from-red-500 to-red-600 text-white rounded-xl font-bold uppercase tracking-wider shadow-lg shadow-red-500/30 hover:shadow-red-500/40 hover:-translate-y-1 hover:from-red-600 hover:to-red-700 transition-all duration-300"
                     >Odhlásiť sa</button
                 >
+                </div>
             </div>
 
             <div
@@ -72,54 +79,10 @@ import FancyCheckbox from "../../components/FancyCheckbox.astro";
             </div>
 
             <div
-                class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-10"
+                class="grid grid-cols-1 sm:grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-6 mb-10"
                 id="stats-container"
             >
-                <div
-                    class="bg-white rounded-2xl p-8 text-center border border-gray-200 shadow-sm relative overflow-hidden group hover:-translate-y-1 hover:shadow-md transition-all duration-300 before:absolute before:top-0 before:left-0 before:w-full before:h-1 before:bg-gradient-to-r before:from-yellow-500 before:to-yellow-400"
-                >
-                    <div
-                        class="text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-br from-yellow-500 to-yellow-400 mb-3"
-                        id="total-registrations"
-                    >
-                        0
-                    </div>
-                    <div
-                        class="text-gray-600 font-semibold uppercase tracking-wider text-sm"
-                    >
-                        Celkový počet prihlásení
-                    </div>
-                </div>
-                <div
-                    class="bg-white rounded-2xl p-8 text-center border border-gray-200 shadow-sm relative overflow-hidden group hover:-translate-y-1 hover:shadow-md transition-all duration-300 before:absolute before:top-0 before:left-0 before:w-full before:h-1 before:bg-gradient-to-r before:from-yellow-500 before:to-yellow-400"
-                >
-                    <div
-                        class="text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-br from-yellow-500 to-yellow-400 mb-3"
-                        id="turnus1-count"
-                    >
-                        0
-                    </div>
-                    <div
-                        class="text-gray-600 font-semibold uppercase tracking-wider text-sm"
-                    >
-                        1. turnus
-                    </div>
-                </div>
-                <div
-                    class="bg-white rounded-2xl p-8 text-center border border-gray-200 shadow-sm relative overflow-hidden group hover:-translate-y-1 hover:shadow-md transition-all duration-300 before:absolute before:top-0 before:left-0 before:w-full before:h-1 before:bg-gradient-to-r before:from-yellow-500 before:to-yellow-400"
-                >
-                    <div
-                        class="text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-br from-yellow-500 to-yellow-400 mb-3"
-                        id="turnus2-count"
-                    >
-                        0
-                    </div>
-                    <div
-                        class="text-gray-600 font-semibold uppercase tracking-wider text-sm"
-                    >
-                        2. turnus
-                    </div>
-                </div>
+                <!-- Filled by updateStats(): total + one card per turnus -->
             </div>
 
             <div
@@ -143,14 +106,6 @@ import FancyCheckbox from "../../components/FancyCheckbox.astro";
                             class="px-4 py-3 border-2 border-gray-300 rounded-lg text-base min-w-[280px] bg-white focus:outline-none focus:border-yellow-500 focus:ring-4 focus:ring-yellow-500/10 hover:border-yellow-500 transition-colors"
                         >
                             <option value="">Všetky odbory</option>
-                            <option value="ELE">ELE - Elektrotechnika</option>
-                            <option value="IST"
-                                >IST - Informačné a sieťové technológie</option
-                            >
-                            <option value="MUM">MUM - Multimédia</option>
-                            <option value="MPS"
-                                >MPS - Mechanik počítačových sietí</option
-                            >
                         </select>
                     </label>
                     <label
@@ -162,8 +117,6 @@ import FancyCheckbox from "../../components/FancyCheckbox.astro";
                             class="px-4 py-3 border-2 border-gray-300 rounded-lg text-base min-w-[280px] bg-white focus:outline-none focus:border-yellow-500 focus:ring-4 focus:ring-yellow-500/10 hover:border-yellow-500 transition-colors"
                         >
                             <option value="">Všetky turnusy</option>
-                            <option value="1">1. turnus</option>
-                            <option value="2">2. turnus</option>
                         </select>
                     </label>
                 </div>
@@ -296,7 +249,13 @@ import FancyCheckbox from "../../components/FancyCheckbox.astro";
     </main>
 
     <script>
-        import { api, type RegistrationResponse } from "../../lib/api";
+        import {
+            api,
+            type AdminSession,
+            type Field,
+            type RegistrationResponse,
+        } from "../../lib/api";
+        import { escapeHtml, formatDateWithDay } from "../../lib/format";
 
         // Get icon HTML from templates
         const CALENDAR_ICON =
@@ -309,6 +268,8 @@ import FancyCheckbox from "../../components/FancyCheckbox.astro";
             document.getElementById("trash-icon-template")?.innerHTML ?? "";
 
         let allRegistrations: RegistrationResponse[] = [];
+        let allFields: Field[] = [];
+        let allSessions: AdminSession[] = [];
         let registrationEnabled = false;
 
         // Check authentication
@@ -334,7 +295,12 @@ import FancyCheckbox from "../../components/FancyCheckbox.astro";
 
         async function loadRegistrations() {
             try {
-                allRegistrations = await api.admin.getRegistrations();
+                [allRegistrations, allFields, allSessions] = await Promise.all([
+                    api.admin.getRegistrations(),
+                    api.admin.getFields(),
+                    api.admin.getSessions(),
+                ]);
+                updateFilters();
                 updateStats();
                 renderRegistrations();
             } catch (error: any) {
@@ -346,21 +312,84 @@ import FancyCheckbox from "../../components/FancyCheckbox.astro";
             }
         }
 
-        function updateStats() {
-            const total = allRegistrations.length;
-            const turnus1 = allRegistrations.filter(
-                (r) => r.session.turnus === 1,
-            ).length;
-            const turnus2 = allRegistrations.filter(
-                (r) => r.session.turnus === 2,
-            ).length;
+        function turnusNumbers(): number[] {
+            const set = new Set<number>();
+            allSessions.forEach((s) => set.add(s.turnus));
+            allRegistrations.forEach((r) => set.add(r.session.turnus));
+            return [...set].sort((a, b) => a - b);
+        }
 
-            document.getElementById("total-registrations")!.textContent =
-                total.toString();
-            document.getElementById("turnus1-count")!.textContent =
-                turnus1.toString();
-            document.getElementById("turnus2-count")!.textContent =
-                turnus2.toString();
+        /** Rebuilds a <select>'s options, keeping the current choice if it still exists */
+        function setOptions(
+            select: HTMLSelectElement,
+            allLabel: string,
+            options: { value: string; label: string }[],
+        ) {
+            const current = select.value;
+            select.innerHTML =
+                `<option value="">${escapeHtml(allLabel)}</option>` +
+                options
+                    .map(
+                        (o) =>
+                            `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`,
+                    )
+                    .join("");
+            select.value = options.some((o) => o.value === current)
+                ? current
+                : "";
+        }
+
+        function updateFilters() {
+            const fieldOptions = new Map<string, string>();
+            allFields.forEach((f) =>
+                fieldOptions.set(f.code, `${f.code} - ${f.name}`),
+            );
+            allRegistrations.forEach((r) => {
+                if (!fieldOptions.has(r.session.field_code)) {
+                    fieldOptions.set(
+                        r.session.field_code,
+                        `${r.session.field_code} - ${r.session.field_name}`,
+                    );
+                }
+            });
+            setOptions(
+                document.getElementById("field-filter") as HTMLSelectElement,
+                "Všetky odbory",
+                [...fieldOptions.entries()].map(([value, label]) => ({
+                    value,
+                    label,
+                })),
+            );
+            setOptions(
+                document.getElementById("turnus-filter") as HTMLSelectElement,
+                "Všetky turnusy",
+                turnusNumbers().map((t) => ({
+                    value: String(t),
+                    label: `${t}. turnus`,
+                })),
+            );
+        }
+
+        function statCard(value: number, label: string): string {
+            return `
+                <div class="bg-white rounded-2xl p-8 text-center border border-gray-200 shadow-sm relative overflow-hidden hover:-translate-y-1 hover:shadow-md transition-all duration-300 before:absolute before:top-0 before:left-0 before:w-full before:h-1 before:bg-gradient-to-r before:from-yellow-500 before:to-yellow-400">
+                    <div class="text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-br from-yellow-500 to-yellow-400 mb-3">${value}</div>
+                    <div class="text-gray-600 font-semibold uppercase tracking-wider text-sm">${escapeHtml(label)}</div>
+                </div>`;
+        }
+
+        function updateStats() {
+            let html = statCard(
+                allRegistrations.length,
+                "Celkový počet prihlásení",
+            );
+            for (const turnus of turnusNumbers()) {
+                const count = allRegistrations.filter(
+                    (r) => r.session.turnus === turnus,
+                ).length;
+                html += statCard(count, `${turnus}. turnus`);
+            }
+            document.getElementById("stats-container")!.innerHTML = html;
         }
 
         function renderRegistrations() {
@@ -393,50 +422,34 @@ import FancyCheckbox from "../../components/FancyCheckbox.astro";
                 return;
             }
 
-            // Sort by session date and time
-            const sorted = filtered.sort((a, b) => {
-                const dateA = new Date(
-                    a.session.session_date + " " + a.session.start_time,
-                );
-                const dateB = new Date(
-                    b.session.session_date + " " + b.session.start_time,
-                );
-                return dateA.getTime() - dateB.getTime();
-            });
+            // Sort by session date and time (string compare works for YYYY-MM-DD HH:MM)
+            const sortKey = (r: RegistrationResponse) =>
+                `${r.session.session_date} ${r.session.start_time} ${r.session.id}`;
+            const sorted = [...filtered].sort((a, b) =>
+                sortKey(a).localeCompare(sortKey(b)),
+            );
 
-            // Group by session
-            const groupedBySession: Record<number, RegistrationResponse[]> = {};
-
+            // Group by session, keeping the date order (a Map preserves insertion order)
+            const groupedBySession = new Map<number, RegistrationResponse[]>();
             sorted.forEach((reg) => {
-                if (!groupedBySession[reg.session.id]) {
-                    groupedBySession[reg.session.id] = [];
+                if (!groupedBySession.has(reg.session.id)) {
+                    groupedBySession.set(reg.session.id, []);
                 }
-                groupedBySession[reg.session.id].push(reg);
+                groupedBySession.get(reg.session.id)!.push(reg);
             });
 
             let html = "";
 
-            for (const sessionId in groupedBySession) {
-                const regs = groupedBySession[sessionId];
+            for (const regs of groupedBySession.values()) {
                 const session = regs[0].session;
-                const dateObj = new Date(session.session_date);
-                const dayName = [
-                    "Nedeľa",
-                    "Pondelok",
-                    "Utorok",
-                    "Streda",
-                    "Štvrtok",
-                    "Piatok",
-                    "Sobota",
-                ][dateObj.getDay()];
-                const dateFormatted = `${dayName}, ${session.session_date}`;
+                const dateFormatted = formatDateWithDay(session.session_date);
 
                 html += `
                 <div class="mb-10 bg-white border-2 border-yellow-500 rounded-xl overflow-hidden shadow-lg shadow-yellow-500/10">
                     <div class="bg-gradient-to-br from-gray-50 to-gray-100 p-6 sm:p-8 border-b-2 border-yellow-500">
                         <h3 class="text-xl sm:text-2xl font-bold text-gray-900 mb-4 flex flex-wrap items-center gap-4">
-                            <span class="font-extrabold text-white bg-gradient-to-br from-yellow-500 to-yellow-600 px-4 py-1 rounded-lg text-lg shadow-sm tracking-wide">${session.field_code}</span>
-                            ${session.field_name}
+                            <span class="font-extrabold text-white bg-gradient-to-br from-yellow-500 to-yellow-600 px-4 py-1 rounded-lg text-lg shadow-sm tracking-wide">${escapeHtml(session.field_code)}</span>
+                            ${escapeHtml(session.field_name)}
                         </h3>
                         <div class="flex flex-wrap gap-4 sm:gap-6 text-gray-600 font-medium text-base">
                             <span class="bg-blue-50 text-blue-700 px-4 py-1 rounded-md border border-blue-200 font-bold">${session.turnus}. turnus</span>
@@ -465,14 +478,14 @@ import FancyCheckbox from "../../components/FancyCheckbox.astro";
                                     <tr class="${index % 2 === 0 ? "bg-white" : "bg-gray-50"} hover:bg-yellow-50 transition-colors duration-200">
                                         <td class="p-4 border-b border-r border-gray-200 text-gray-800 font-medium">${reg.id}</td>
                                         <td class="p-4 border-b border-r border-gray-200 text-gray-800 font-medium">
-                                            <div class="font-bold">${reg.student_first_name} ${reg.student_last_name}</div>
+                                            <div class="font-bold">${escapeHtml(reg.student_first_name)} ${escapeHtml(reg.student_last_name)}</div>
                                         </td>
                                         <td class="p-4 border-b border-r border-gray-200 text-gray-600">
-                                            <div class="font-medium text-gray-900">${reg.guardian_first_name} ${reg.guardian_last_name}</div>
+                                            <div class="font-medium text-gray-900">${escapeHtml(reg.guardian_first_name)} ${escapeHtml(reg.guardian_last_name)}</div>
                                         </td>
                                         <td class="p-4 border-b border-r border-gray-200 text-gray-600 font-mono text-sm">
-                                            <div>${reg.guardian_email}</div>
-                                            <div class="text-xs text-gray-500 mt-1">${reg.guardian_phone}</div>
+                                            <div>${escapeHtml(reg.guardian_email)}</div>
+                                            <div class="text-xs text-gray-500 mt-1">${escapeHtml(reg.guardian_phone)}</div>
                                         </td>
                                         <td class="p-4 border-b border-r border-gray-200 text-gray-600 text-sm">${formatDateTime(reg.created_at)}</td>
                                         <td class="p-4 border-b border-r border-gray-200 font-bold ${reg.confirmed ? "text-green-600" : "text-red-500"}">
@@ -551,13 +564,11 @@ import FancyCheckbox from "../../components/FancyCheckbox.astro";
 
         function formatDateTime(dateTimeStr: string): string {
             // Format: YYYY-MM-DD HH:MM:SS
-            const date = new Date(dateTimeStr);
-            const day = String(date.getDate()).padStart(2, "0");
-            const month = String(date.getMonth() + 1).padStart(2, "0");
-            const year = date.getFullYear();
-            const hours = String(date.getHours()).padStart(2, "0");
-            const minutes = String(date.getMinutes()).padStart(2, "0");
-            return `${day}.${month}.${year} ${hours}:${minutes}`;
+            // Parsed by hand: Safari cannot parse "YYYY-MM-DD HH:MM:SS" with new Date()
+            const [datePart, timePart = ""] = dateTimeStr.split(" ");
+            const [year, month, day] = datePart.split("-");
+            if (!day) return dateTimeStr;
+            return `${day}.${month}.${year} ${timePart.slice(0, 5)}`;
         }
 
         function showConfirmModal(
