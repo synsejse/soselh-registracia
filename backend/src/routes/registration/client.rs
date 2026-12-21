@@ -5,52 +5,52 @@ use rocket_db_pools::Connection;
 use rocket_db_pools::diesel::prelude::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use super::registration_counts;
 use crate::AppState;
 use crate::db::RegistrationDB;
-use crate::models::{CreateRegistrationRequest, NewRegistration, Session, SessionWithAvailability};
-use crate::schema::{registrations, sessions};
+use crate::models::{
+    CreateRegistrationRequest, NewRegistration, Session, SessionInfo, SessionWithAvailability,
+    StudyField,
+};
+use crate::schema::{fields, registrations, sessions};
 
-// Route to get all available sessions with availability info
+// Route to get all sessions with availability info
 #[get("/sessions")]
 pub async fn get_sessions(
     mut db: Connection<RegistrationDB>,
 ) -> Result<Json<Vec<SessionWithAvailability>>, Status> {
     let all_sessions = sessions::table
-        .load::<Session>(&mut db)
+        .inner_join(fields::table)
+        .select((Session::as_select(), StudyField::as_select()))
+        .order((
+            sessions::turnus,
+            sessions::session_date,
+            sessions::start_time,
+        ))
+        .load::<(Session, StudyField)>(&mut db)
         .await
         .map_err(|e| {
             eprintln!("Error loading sessions: {}", e);
             Status::InternalServerError
         })?;
 
-    let mut sessions_with_availability = Vec::new();
+    let counts = registration_counts(&mut db).await.map_err(|e| {
+        eprintln!("Error counting registrations: {}", e);
+        Status::InternalServerError
+    })?;
 
-    for session in all_sessions {
-        // Count registrations for this session
-        let registration_count: i64 = registrations::table
-            .filter(registrations::session_id.eq(session.id))
-            .filter(registrations::confirmed.eq(true))
-            .count()
-            .get_result(&mut db)
-            .await
-            .unwrap_or(0);
+    let response = all_sessions
+        .iter()
+        .map(|(session, field)| {
+            let confirmed = counts.get(&session.id).map(|c| c.confirmed).unwrap_or(0);
+            SessionWithAvailability {
+                session: SessionInfo::new(session, field),
+                available_spots: (session.max_capacity - confirmed as i32).max(0),
+            }
+        })
+        .collect();
 
-        let available_spots = session.max_capacity - registration_count as i32;
-
-        sessions_with_availability.push(SessionWithAvailability {
-            id: session.id,
-            field_code: session.field_code.clone(),
-            field_name: session.field_name.clone(),
-            session_date: session.session_date.format("%Y-%m-%d").to_string(),
-            start_time: session.start_time.format("%H:%M").to_string(),
-            end_time: session.end_time.format("%H:%M").to_string(),
-            max_capacity: session.max_capacity,
-            turnus: session.turnus,
-            available_spots,
-        });
-    }
-
-    Ok(Json(sessions_with_availability))
+    Ok(Json(response))
 }
 
 // Route to create a new registration
@@ -68,6 +68,7 @@ pub async fn create_registration(
     // Validate session exists and has capacity
     let session = sessions::table
         .find(registration_request.session_id)
+        .select(Session::as_select())
         .first::<Session>(&mut db)
         .await
         .map_err(|_| Status::NotFound)?;

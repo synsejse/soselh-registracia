@@ -260,6 +260,12 @@ import FancyCheckbox from "../components/FancyCheckbox.astro";
 
     <script>
         import { api, type Session } from "../lib/api";
+        import {
+            escapeHtml,
+            formatDateWithDay,
+            groupByTurnus,
+            turnusLabel,
+        } from "../lib/format";
 
         // Get icon HTML from templates
         const CALENDAR_ICON =
@@ -304,27 +310,13 @@ import FancyCheckbox from "../components/FancyCheckbox.astro";
                 return;
             }
 
-            // Group sessions by turnus
-            const turnus1 = sessions.filter((s) => s.turnus === 1);
-            const turnus2 = sessions.filter((s) => s.turnus === 2);
-
+            // Group sessions by turnus; the date range shown is derived from the sessions
             let html = "";
-
-            if (turnus1.length > 0) {
+            for (const group of groupByTurnus(sessions, (s) => s)) {
                 html += '<div class="mb-10">';
-                html +=
-                    '<h3 class="text-xl font-bold text-gray-900 mb-5 p-3 bg-gray-50 rounded-lg border-l-4 border-yellow-500">1. turnus (26.1.2026 - 30.1.2026)</h3>';
+                html += `<h3 class="text-xl font-bold text-gray-900 mb-5 p-3 bg-gray-50 rounded-lg border-l-4 border-yellow-500">${escapeHtml(turnusLabel(group))}</h3>`;
                 html += '<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">';
-                html += renderSessionGroup(turnus1);
-                html += "</div></div>";
-            }
-
-            if (turnus2.length > 0) {
-                html += '<div class="mb-10">';
-                html +=
-                    '<h3 class="text-xl font-bold text-gray-900 mb-5 p-3 bg-gray-50 rounded-lg border-l-4 border-yellow-500">2. turnus (3.2.2026 - 9.2.2026)</h3>';
-                html += '<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">';
-                html += renderSessionGroup(turnus2);
+                html += renderSessionGroup(group.items);
                 html += "</div></div>";
             }
 
@@ -401,27 +393,10 @@ import FancyCheckbox from "../components/FancyCheckbox.astro";
         }
 
         function renderSessionGroup(sessions: Session[]): string {
-            // Sort by date
-            const sorted = [...sessions].sort(
-                (a, b) =>
-                    new Date(a.session_date).getTime() -
-                    new Date(b.session_date).getTime(),
-            );
-
-            return sorted
+            // Sessions arrive already sorted by date and time
+            return sessions
                 .map((session) => {
                     const isAvailable = session.available_spots > 0;
-                    const dateObj = new Date(session.session_date);
-                    const dayName = [
-                        "Nedeľa",
-                        "Pondelok",
-                        "Utorok",
-                        "Streda",
-                        "Štvrtok",
-                        "Piatok",
-                        "Sobota",
-                    ][dateObj.getDay()];
-                    const dateFormatted = `${dateObj.getDate()}.${dateObj.getMonth() + 1}.${dateObj.getFullYear()}`;
                     const fullClass = !isAvailable
                         ? "opacity-60 bg-gray-50 border-gray-300 cursor-not-allowed"
                         : "bg-white border-gray-200 hover:border-yellow-500 hover:shadow-md hover:-translate-y-1 cursor-pointer";
@@ -446,13 +421,13 @@ import FancyCheckbox from "../components/FancyCheckbox.astro";
                         ${checkboxHtml}
                             <div class="flex-1">
                                 <div class="flex flex-wrap items-center gap-3 mb-2">
-                                    <span class="font-bold text-lg text-white bg-gradient-to-br from-yellow-500 to-yellow-600 px-3 py-1 rounded-md shadow-sm">${session.field_code}</span>
-                                    <span class="font-bold text-gray-900 text-lg">${session.field_name}</span>
+                                    <span class="font-bold text-lg text-white bg-gradient-to-br from-yellow-500 to-yellow-600 px-3 py-1 rounded-md shadow-sm">${escapeHtml(session.field_code)}</span>
+                                    <span class="font-bold text-gray-900 text-lg">${escapeHtml(session.field_name)}</span>
                                 </div>
                                 <div class="flex flex-wrap gap-5 text-gray-600 text-sm md:text-base mb-3">
                                     <span class="font-medium flex items-center gap-1">
                                         ${CALENDAR_ICON}
-                                        ${dayName}, ${dateFormatted}
+                                        ${formatDateWithDay(session.session_date)}
                                     </span>
                                     <span class="font-medium flex items-center gap-1">
                                         ${CLOCK_ICON}

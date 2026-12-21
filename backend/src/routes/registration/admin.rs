@@ -9,67 +9,69 @@ use std::sync::atomic::Ordering;
 use uuid::Uuid;
 
 use crate::AppState;
+use crate::auth::{AUTH_COOKIE, Admin, current_password_hash};
+use crate::config::AppConfig;
 use crate::db::RegistrationDB;
 use crate::models::{
-    AdminLoginRequest, NewAdminSession, Registration, RegistrationResponse, Session,
+    AdminLoginRequest, Registration, RegistrationResponse, Session, SessionInfo, StudyField,
 };
-use crate::schema::{admin_sessions, registrations, sessions, settings};
-
-// Helper function to check if admin is authenticated
-async fn is_admin_authenticated(
-    cookies: &CookieJar<'_>,
-    db: &mut Connection<RegistrationDB>,
-) -> bool {
-    if let Some(cookie) = cookies.get("admin_auth") {
-        let token = cookie.value();
-        admin_sessions::table
-            .find(token)
-            .count()
-            .get_result::<i64>(db)
-            .await
-            .unwrap_or(0)
-            > 0
-    } else {
-        false
-    }
-}
+use crate::schema::{admin_sessions, fields, registrations, sessions, settings};
 
 // Admin login endpoint
 #[post("/admin/login", format = "json", data = "<login>")]
 pub async fn admin_login(
     mut db: Connection<RegistrationDB>,
     state: &State<AppState>,
+    config: &State<AppConfig>,
     cookies: &CookieJar<'_>,
     login: Json<AdminLoginRequest>,
 ) -> Result<Status, Status> {
-    if verify(&login.password, &state.admin_password_hash).unwrap_or(false) {
-        let token = Uuid::new_v4().to_string();
-        let new_session = NewAdminSession {
-            session_token: token.clone(),
-            expires_at: None,
-            ip_address: None,
-        };
+    let hash = current_password_hash(&mut db, &state.admin_password_hash)
+        .await
+        .map_err(|e| {
+            eprintln!("Error loading admin password: {}", e);
+            Status::InternalServerError
+        })?;
 
-        diesel::insert_into(admin_sessions::table)
-            .values(&new_session)
-            .execute(&mut db)
-            .await
-            .map_err(|e| {
-                eprintln!("Error creating admin session: {}", e);
-                Status::InternalServerError
-            })?;
-
-        let mut cookie = Cookie::new("admin_auth", token);
-        cookie.set_http_only(true);
-        cookie.set_same_site(SameSite::Lax);
-        cookie.set_path("/");
-        cookies.add(cookie);
-        Ok(Status::Ok)
-    } else {
+    if !verify(&login.password, &hash).unwrap_or(false) {
         // Clear any existing invalid cookie
-        cookies.remove(Cookie::from("admin_auth"));
-        Err(Status::Unauthorized)
+        cookies.remove(Cookie::from(AUTH_COOKIE));
+        return Err(Status::Unauthorized);
     }
+
+    // Drop expired sessions so the table does not grow forever
+    diesel::delete(
+        admin_sessions::table.filter(
+            admin_sessions::expires_at
+                .is_null()
+                .or(admin_sessions::expires_at.le(diesel::dsl::now.nullable())),
+        ),
+    )
+    .execute(&mut db)
+    .await
+    .ok();
+
+    let token = Uuid::new_v4().to_string();
+    // Expiry is computed by the database so it uses the same clock as the check in `Admin`
+    diesel::sql_query(
+        "INSERT INTO admin_sessions (session_token, expires_at) \
+         VALUES (?, CURRENT_TIMESTAMP + INTERVAL ? HOUR)",
+    )
+    .bind::<diesel::sql_types::Varchar, _>(&token)
+    .bind::<diesel::sql_types::Integer, _>(config.admin_session_hours as i32)
+    .execute(&mut db)
+    .await
+    .map_err(|e| {
+        eprintln!("Error creating admin session: {}", e);
+        Status::InternalServerError
+    })?;
+
+    let mut cookie = Cookie::new(AUTH_COOKIE, token);
+    cookie.set_http_only(true);
+    cookie.set_same_site(SameSite::Lax);
+    cookie.set_path("/");
+    cookies.add(cookie);
+    Ok(Status::Ok)
 }
 
 // Admin logout endpoint
@@ -78,52 +80,65 @@ pub async fn admin_logout(
     mut db: Connection<RegistrationDB>,
     cookies: &CookieJar<'_>,
 ) -> Result<Status, Status> {
-    if let Some(cookie) = cookies.get("admin_auth") {
+    if let Some(cookie) = cookies.get(AUTH_COOKIE) {
         let token = cookie.value();
         diesel::delete(admin_sessions::table.find(token))
             .execute(&mut db)
             .await
             .ok();
-        cookies.remove(Cookie::from("admin_auth"));
+        cookies.remove(Cookie::from(AUTH_COOKIE));
     }
     Ok(Status::Ok)
 }
 
 // Check if admin is authenticated
 #[get("/admin/check")]
-pub async fn admin_check(
-    mut db: Connection<RegistrationDB>,
-    cookies: &CookieJar<'_>,
-) -> Result<Json<bool>, Status> {
-    let authenticated = is_admin_authenticated(cookies, &mut db).await;
-    Ok(Json(authenticated))
+pub async fn admin_check(admin: Option<Admin>) -> Json<bool> {
+    Json(admin.is_some())
 }
 
-// Route to get all registrations (admin view) - requires authentication
+async fn load_registrations(
+    db: &mut Connection<RegistrationDB>,
+    include_unconfirmed: bool,
+) -> QueryResult<Vec<(Registration, Session, StudyField)>> {
+    let mut query = registrations::table
+        .inner_join(sessions::table.inner_join(fields::table))
+        .select((
+            Registration::as_select(),
+            Session::as_select(),
+            StudyField::as_select(),
+        ))
+        .order((
+            sessions::turnus,
+            sessions::session_date,
+            sessions::start_time,
+            registrations::id,
+        ))
+        .into_boxed();
+
+    if !include_unconfirmed {
+        query = query.filter(registrations::confirmed.eq(true));
+    }
+
+    query.load(db).await
+}
+
+// Route to get all registrations (admin view)
 #[get("/admin/registrations")]
 pub async fn get_all_registrations(
+    _admin: Admin,
     mut db: Connection<RegistrationDB>,
-    cookies: &CookieJar<'_>,
 ) -> Result<Json<Vec<RegistrationResponse>>, Status> {
-    // Check authentication
-    if !is_admin_authenticated(cookies, &mut db).await {
-        return Err(Status::Unauthorized);
-    }
-    let all_registrations = registrations::table
-        .inner_join(sessions::table.on(registrations::session_id.eq(sessions::id)))
-        .select((Registration::as_select(), Session::as_select()))
-        .load::<(Registration, Session)>(&mut db)
-        .await
-        .map_err(|e| {
-            eprintln!("Error loading registrations: {}", e);
-            Status::InternalServerError
-        })?;
+    let all_registrations = load_registrations(&mut db, true).await.map_err(|e| {
+        eprintln!("Error loading registrations: {}", e);
+        Status::InternalServerError
+    })?;
 
     let response: Vec<RegistrationResponse> = all_registrations
         .into_iter()
-        .map(|(reg, session)| RegistrationResponse {
+        .map(|(reg, session, field)| RegistrationResponse {
             id: reg.id,
-            session,
+            session: SessionInfo::new(&session, &field),
             student_first_name: reg.student_first_name,
             student_last_name: reg.student_last_name,
             guardian_first_name: reg.guardian_first_name,
@@ -141,42 +156,40 @@ pub async fn get_all_registrations(
     Ok(Json(response))
 }
 
-// Route to export registrations to Excel - requires authentication
+// Route to export registrations to Excel
 #[get("/admin/registrations/export?<include_unconfirmed>")]
 pub async fn export_registrations_excel(
+    _admin: Admin,
     mut db: Connection<RegistrationDB>,
-    cookies: &CookieJar<'_>,
     include_unconfirmed: Option<bool>,
 ) -> Result<(ContentType, Vec<u8>), Status> {
-    // Check authentication
-    if !is_admin_authenticated(cookies, &mut db).await {
-        return Err(Status::Unauthorized);
-    }
-
-    let include_unconfirmed = include_unconfirmed.unwrap_or(false);
-
-    let mut query = registrations::table
-        .inner_join(sessions::table.on(registrations::session_id.eq(sessions::id)))
-        .select((Registration::as_select(), Session::as_select()))
-        .into_boxed();
-
-    if !include_unconfirmed {
-        query = query.filter(registrations::confirmed.eq(true));
-    }
-
-    let all_registrations = query
-        .load::<(Registration, Session)>(&mut db)
+    let all_registrations = load_registrations(&mut db, include_unconfirmed.unwrap_or(false))
         .await
         .map_err(|e| {
             eprintln!("Error loading registrations: {}", e);
             Status::InternalServerError
         })?;
 
-    // Create Excel
+    let buf = build_workbook(&all_registrations).map_err(|e| {
+        eprintln!("Error building excel file: {}", e);
+        Status::InternalServerError
+    })?;
+
+    Ok((
+        ContentType::new(
+            "application",
+            "vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ),
+        buf,
+    ))
+}
+
+fn build_workbook(
+    rows: &[(Registration, Session, StudyField)],
+) -> Result<Vec<u8>, rust_xlsxwriter::XlsxError> {
     let mut workbook = Workbook::new();
     let worksheet = workbook.add_worksheet();
 
-    // Headers
     let headers = [
         "ID",
         "Meno študenta",
@@ -196,108 +209,47 @@ pub async fn export_registrations_excel(
     ];
 
     for (col, header) in headers.iter().enumerate() {
-        worksheet
-            .write_string(0, col as u16, *header)
-            .map_err(|_| Status::InternalServerError)?;
+        worksheet.write_string(0, col as u16, *header)?;
     }
 
-    for (i, (reg, session)) in all_registrations.iter().enumerate() {
+    for (i, (reg, session, field)) in rows.iter().enumerate() {
         let row = (i + 1) as u32;
-        worksheet
-            .write_number(row, 0, reg.id as f64)
-            .map_err(|_| Status::InternalServerError)?;
-        worksheet
-            .write_string(row, 1, &reg.student_first_name)
-            .map_err(|_| Status::InternalServerError)?;
-        worksheet
-            .write_string(row, 2, &reg.student_last_name)
-            .map_err(|_| Status::InternalServerError)?;
-        worksheet
-            .write_string(row, 3, &reg.guardian_first_name)
-            .map_err(|_| Status::InternalServerError)?;
-        worksheet
-            .write_string(row, 4, &reg.guardian_last_name)
-            .map_err(|_| Status::InternalServerError)?;
-        worksheet
-            .write_string(row, 5, &reg.guardian_email)
-            .map_err(|_| Status::InternalServerError)?;
-        worksheet
-            .write_string(row, 6, &reg.guardian_phone)
-            .map_err(|_| Status::InternalServerError)?;
-
-        worksheet
-            .write_number(row, 7, session.turnus as f64)
-            .map_err(|_| Status::InternalServerError)?;
-
-        let date_str = session.session_date.format("%d.%m.%Y").to_string();
-        worksheet
-            .write_string(row, 8, &date_str)
-            .map_err(|_| Status::InternalServerError)?;
-
-        let start_str = session.start_time.format("%H:%M").to_string();
-        worksheet
-            .write_string(row, 9, &start_str)
-            .map_err(|_| Status::InternalServerError)?;
-
-        let end_str = session.end_time.format("%H:%M").to_string();
-        worksheet
-            .write_string(row, 10, &end_str)
-            .map_err(|_| Status::InternalServerError)?;
-
-        worksheet
-            .write_string(row, 11, &session.field_code)
-            .map_err(|_| Status::InternalServerError)?;
-
-        worksheet
-            .write_string(row, 12, &session.field_name)
-            .map_err(|_| Status::InternalServerError)?;
-
-        let confirmed = if reg.confirmed { "Áno" } else { "Nie" };
-        worksheet
-            .write_string(row, 13, confirmed)
-            .map_err(|_| Status::InternalServerError)?;
-
+        worksheet.write_number(row, 0, reg.id as f64)?;
+        worksheet.write_string(row, 1, &reg.student_first_name)?;
+        worksheet.write_string(row, 2, &reg.student_last_name)?;
+        worksheet.write_string(row, 3, &reg.guardian_first_name)?;
+        worksheet.write_string(row, 4, &reg.guardian_last_name)?;
+        worksheet.write_string(row, 5, &reg.guardian_email)?;
+        worksheet.write_string(row, 6, &reg.guardian_phone)?;
+        worksheet.write_number(row, 7, session.turnus as f64)?;
+        worksheet.write_string(row, 8, session.session_date.format("%d.%m.%Y").to_string())?;
+        worksheet.write_string(row, 9, session.start_time.format("%H:%M").to_string())?;
+        worksheet.write_string(row, 10, session.end_time.format("%H:%M").to_string())?;
+        worksheet.write_string(row, 11, &field.code)?;
+        worksheet.write_string(row, 12, &field.name)?;
+        worksheet.write_string(row, 13, if reg.confirmed { "Áno" } else { "Nie" })?;
         let created_at = reg
             .created_at
             .map(|dt| dt.format("%Y-%m-%d %H:%M:%S").to_string())
             .unwrap_or_default();
-        worksheet
-            .write_string(row, 14, &created_at)
-            .map_err(|_| Status::InternalServerError)?;
+        worksheet.write_string(row, 14, &created_at)?;
     }
 
     worksheet.autofit();
-    // Add autofilter to all columns
-    worksheet.autofilter(0, 0, all_registrations.len() as u32, (headers.len() - 1) as u16).map_err(|_| Status::InternalServerError)?;
+    worksheet.autofilter(0, 0, rows.len() as u32, (headers.len() - 1) as u16)?;
 
-    let buf = workbook.save_to_buffer().map_err(|e| {
-        eprintln!("Error saving excel buffer: {}", e);
-        Status::InternalServerError
-    })?;
-
-    Ok((
-        ContentType::new(
-            "application",
-            "vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        ),
-        buf,
-    ))
+    workbook.save_to_buffer()
 }
 
-// Route to toggle registration status - requires authentication
+// Route to toggle registration status
 #[post("/admin/toggle")]
 pub async fn toggle_registration(
+    _admin: Admin,
     mut db: Connection<RegistrationDB>,
     state: &State<AppState>,
-    cookies: &CookieJar<'_>,
 ) -> Result<Json<bool>, Status> {
-    // Check authentication
-    if !is_admin_authenticated(cookies, &mut db).await {
-        return Err(Status::Unauthorized);
-    }
-    let current =
-        std::sync::atomic::AtomicBool::load(&state.registration_enabled, Ordering::Relaxed);
-    let new_value = !current;
+    let new_value =
+        !std::sync::atomic::AtomicBool::load(&state.registration_enabled, Ordering::Relaxed);
 
     diesel::update(settings::table.find("registration_enabled"))
         .set(settings::value.eq(if new_value { "true" } else { "false" }))
@@ -315,18 +267,13 @@ pub async fn toggle_registration(
     Ok(Json(new_value))
 }
 
-// Route to confirm a registration - requires authentication
+// Route to confirm a registration
 #[post("/admin/registrations/<id>/confirm")]
 pub async fn confirm_registration(
+    _admin: Admin,
     mut db: Connection<RegistrationDB>,
-    cookies: &CookieJar<'_>,
     id: i32,
 ) -> Result<Status, Status> {
-    // Check authentication
-    if !is_admin_authenticated(cookies, &mut db).await {
-        return Err(Status::Unauthorized);
-    }
-
     diesel::update(registrations::table.find(id))
         .set(registrations::confirmed.eq(true))
         .execute(&mut db)
@@ -339,18 +286,13 @@ pub async fn confirm_registration(
     Ok(Status::Ok)
 }
 
-// Route to delete a registration - requires authentication
+// Route to delete a registration
 #[delete("/admin/registrations/<id>")]
 pub async fn delete_registration(
+    _admin: Admin,
     mut db: Connection<RegistrationDB>,
-    cookies: &CookieJar<'_>,
     id: i32,
 ) -> Result<Status, Status> {
-    // Check authentication
-    if !is_admin_authenticated(cookies, &mut db).await {
-        return Err(Status::Unauthorized);
-    }
-
     diesel::delete(registrations::table.find(id))
         .execute(&mut db)
         .await

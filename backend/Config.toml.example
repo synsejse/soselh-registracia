@@ -1,7 +1,9 @@
 # Database connection string
 database_url = "mysql://user:password@127.0.0.1/registration_db"
 
-# Hash of the admin password (bcrypt)
+# Hash of the initial admin password (bcrypt). Once the password is changed
+# in the admin UI (Nastavenia), the new one is stored in the database and
+# this value is no longer used.
 # admin_password_hash = "$2y$12$..."
 
 # Rocket port (default: 8000)
@@ -13,5 +15,8 @@ rocket_address = "0.0.0.0"
 # Directory for static files (frontend) (default: "static")
 static_dir = "static"
 
+# How long an admin stays logged in, in hours (default: 12)
+admin_session_hours = 12
+
 # Note: You can also override these settings using environment variables:
-# DATABASE_URL, ADMIN_PASSWORD_HASH, ROCKET_PORT, STATIC_DIR, ROCKET_ADDRESS
+# DATABASE_URL, ADMIN_PASSWORD_HASH, ROCKET_PORT, STATIC_DIR, ROCKET_ADDRESS, ADMIN_SESSION_HOURS
