@@ -1,0 +1,146 @@
+name: Build
+
+# Builds the release package for Linux x86_64 (replaces build_release.sh).
+#  - every push to main and every pull request: build + smoke test, zip uploaded as a workflow artifact
+#  - pushing a tag like v1.2.0: additionally publishes a GitHub Release with the zip attached
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PACKAGE: soselh-registration-linux-x86_64
+
+jobs:
+  build:
+    name: Build (linux x86_64)
+    runs-on: ubuntu-latest
+    # Built on Debian 12 so the binary runs on Debian 12+ and Ubuntu 22.04+ (glibc 2.36)
+    container: debian:bookworm
+
+    services:
+      # Used by the smoke test to run the real binary, migrations included
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_DATABASE: registracia
+          MARIADB_USER: app
+          MARIADB_PASSWORD: app
+          MARIADB_ROOT_PASSWORD: root
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+
+    steps:
+      - name: Install system packages
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl git build-essential pkg-config \
+            libssl-dev default-libmysqlclient-dev zip
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: backend
+
+      - name: Build backend
+        working-directory: backend
+        run: cargo build --release --locked
+
+      - name: Assemble package
+        run: |
+          mkdir -p "$PACKAGE/static"
+          cp backend/target/release/backend "$PACKAGE/soselh-registration-backend"
+          cp -r frontend/dist/. "$PACKAGE/static/"
+          cp backend/Config.toml.example "$PACKAGE/Config.toml"
+          cat > "$PACKAGE/start.sh" <<'EOF'
+          #!/bin/bash
+          cd "$(dirname "$0")"
+          exec ./soselh-registration-backend
+          EOF
+          chmod +x "$PACKAGE/start.sh" "$PACKAGE/soselh-registration-backend"
+          # Shared libraries the server needs at runtime (documented in README)
+          ldd "$PACKAGE/soselh-registration-backend"
+
+      - name: Smoke test
+        working-directory: ${{ env.PACKAGE }}
+        env:
+          DATABASE_URL: mysql://app:app@mariadb:3306/registracia
+          # bcrypt hash of "smoke-test", only used for this test
+          ADMIN_PASSWORD_HASH: '$2y$12$K7nQZf4rtKskc3Fpw3hEmefwMKi9owfrt0gKPUQ2E9.naZ9WquxBK'
+          ROCKET_PORT: "8000"
+        run: |
+          ./start.sh > server.log 2>&1 &
+          SERVER_PID=$!
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:8000/api/status > /dev/null && break
+            sleep 1
+          done
+          set -x
+          curl -sf http://127.0.0.1:8000/api/status
+          curl -sf http://127.0.0.1:8000/api/sessions | grep -q field_code
+          curl -sf http://127.0.0.1:8000/ | grep -q "<html"
+          curl -sf http://127.0.0.1:8000/admin/settings/ | grep -q "<html"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/admin/fields)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/does-not-exist)" = 404
+          kill "$SERVER_PID"
+          rm server.log
+
+      # Show the server output if anything above failed
+      - name: Server log
+        if: failure()
+        run: cat "$PACKAGE/server.log" || true
+
+      - name: Zip
+        run: zip -r "$PACKAGE.zip" "$PACKAGE"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PACKAGE }}
+          path: ${{ env.PACKAGE }}.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.PACKAGE }}
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$PACKAGE.zip" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes
