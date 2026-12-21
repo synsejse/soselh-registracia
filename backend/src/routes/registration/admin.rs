@@ -9,7 +9,7 @@ use std::sync::atomic::Ordering;
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::auth::{AUTH_COOKIE, Admin, current_password_hash};
+use crate::auth::{AUTH_COOKIE, Admin};
 use crate::config::AppConfig;
 use crate::db::RegistrationDB;
 use crate::models::{
@@ -26,14 +26,8 @@ pub async fn admin_login(
     cookies: &CookieJar<'_>,
     login: Json<AdminLoginRequest>,
 ) -> Result<Status, Status> {
-    let hash = current_password_hash(&mut db, &state.admin_password_hash)
-        .await
-        .map_err(|e| {
-            eprintln!("Error loading admin password: {}", e);
-            Status::InternalServerError
-        })?;
-
-    if !verify(&login.password, &hash).unwrap_or(false) {
+    // The password is only ever configured via ADMIN_PASSWORD_HASH (env / Config.toml)
+    if !verify(&login.password, &state.admin_password_hash).unwrap_or(false) {
         // Clear any existing invalid cookie
         cookies.remove(Cookie::from(AUTH_COOKIE));
         return Err(Status::Unauthorized);

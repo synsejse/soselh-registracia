@@ -1,27 +1,24 @@
 // Admin routes for configuring the event: fields of study, sessions (turnuses),
-// clearing registrations for a new year and changing the admin password.
+// and clearing registrations for a new school year.
 
 use chrono::{NaiveDate, NaiveTime};
 use diesel::result::{DatabaseErrorKind, Error as DieselError};
-use rocket::State;
 use rocket::http::Status;
 use rocket::serde::json::Json;
 use rocket_db_pools::Connection;
 use rocket_db_pools::diesel::prelude::*;
 
 use super::{ApiResult, api_error, db_error, registration_counts};
-use crate::AppState;
-use crate::auth::{Admin, PASSWORD_SETTING, current_password_hash};
+use crate::auth::Admin;
 use crate::db::RegistrationDB;
 use crate::models::{
-    AdminSessionInfo, ChangePasswordRequest, FieldRequest, Session, SessionChanges, SessionInfo,
-    SessionRequest, StudyField, StudyFieldChanges,
+    AdminSessionInfo, FieldRequest, Session, SessionChanges, SessionInfo, SessionRequest,
+    StudyField, StudyFieldChanges,
 };
-use crate::schema::{admin_sessions, fields, registrations, sessions, settings};
+use crate::schema::{fields, registrations, sessions};
 
 const MAX_FIELD_CODE_LEN: usize = 20;
 const MAX_FIELD_NAME_LEN: usize = 100;
-const MIN_PASSWORD_LEN: usize = 8;
 
 // ---------------------------------------------------------------------------
 // Fields (odbory)
@@ -323,58 +320,4 @@ pub async fn delete_all_registrations(
         .await
         .map_err(db_error("Error deleting registrations"))?;
     Ok(Json(deleted))
-}
-
-// ---------------------------------------------------------------------------
-// Admin password
-// ---------------------------------------------------------------------------
-
-#[post("/admin/password", format = "json", data = "<req>")]
-pub async fn change_password(
-    admin: Admin,
-    mut db: Connection<RegistrationDB>,
-    state: &State<AppState>,
-    req: Json<ChangePasswordRequest>,
-) -> ApiResult<Status> {
-    let current_hash = current_password_hash(&mut db, &state.admin_password_hash)
-        .await
-        .map_err(db_error("Error loading admin password"))?;
-
-    if !bcrypt::verify(&req.current_password, &current_hash).unwrap_or(false) {
-        return Err(api_error(
-            Status::Forbidden,
-            "Súčasné heslo nie je správne.",
-        ));
-    }
-    if req.new_password.chars().count() < MIN_PASSWORD_LEN {
-        return Err(api_error(
-            Status::BadRequest,
-            format!("Nové heslo musí mať aspoň {} znakov.", MIN_PASSWORD_LEN),
-        ));
-    }
-
-    let new_password = req.new_password.clone();
-    let new_hash = rocket::tokio::task::spawn_blocking(move || {
-        bcrypt::hash(new_password, bcrypt::DEFAULT_COST)
-    })
-    .await
-    .map_err(|_| api_error(Status::InternalServerError, "Nepodarilo sa zmeniť heslo."))?
-    .map_err(|_| api_error(Status::InternalServerError, "Nepodarilo sa zmeniť heslo."))?;
-
-    diesel::replace_into(settings::table)
-        .values((
-            settings::key_name.eq(PASSWORD_SETTING),
-            settings::value.eq(new_hash),
-        ))
-        .execute(&mut db)
-        .await
-        .map_err(db_error("Error saving admin password"))?;
-
-    // Log out every other browser that was logged in with the old password
-    diesel::delete(admin_sessions::table.filter(admin_sessions::session_token.ne(&admin.token)))
-        .execute(&mut db)
-        .await
-        .ok();
-
-    Ok(Status::Ok)
 }

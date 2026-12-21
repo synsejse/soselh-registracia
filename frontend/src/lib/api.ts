@@ -216,13 +216,5 @@ export const api = {
     async deleteSession(id: number): Promise<void> {
       await handleResponse<void>(await fetch(`/api/admin/sessions/${id}`, { method: "DELETE" }));
     },
-
-    async changePassword(currentPassword: string, newPassword: string): Promise<void> {
-      const res = await fetch(
-        "/api/admin/password",
-        jsonRequest("POST", { current_password: currentPassword, new_password: newPassword }),
-      );
-      await handleResponse<void>(res);
-    },
   },
 };

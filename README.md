@@ -4,8 +4,8 @@ Webová aplikácia na prihlasovanie žiakov na odborové dni SOŠ Elektrotechnic
 Rodič vyplní formulár a vyberie si v každom turnuse jeden termín. Správca prihlášky
 potvrdzuje, exportuje do Excelu a v administrácii nastavuje termíny.
 
-Všetko, čo sa mení zo školského roka na školský rok (odbory, termíny, turnusy, kapacity,
-heslo správcu), sa nastavuje v administrácii. Nie je potrebné nič meniť v kóde ani v databáze.
+Všetko, čo sa mení zo školského roka na školský rok (odbory, termíny, turnusy, kapacity),
+sa nastavuje v administrácii. Nie je potrebné nič meniť v kóde ani v databáze.
 
 ![Prihlasovacia stránka](docs/screenshots/01-prihlasovanie.png)
 
@@ -15,8 +15,8 @@ Administrácia je na adrese `/admin/login`.
 
 - **Prihlásenia** (`/admin/manage`): zoznam prihlášok, potvrdzovanie, mazanie, export do
   Excelu a zapnutie alebo vypnutie prihlasovania.
-- **Nastavenia termínov** (`/admin/settings`): odbory, termíny a turnusy, zmena hesla a
-  vymazanie všetkých prihlášok.
+- **Nastavenia termínov** (`/admin/settings`): odbory, termíny a turnusy a vymazanie
+  všetkých prihlášok.
 
 ![Nastavenia termínov](docs/screenshots/02-nastavenia.png)
 
@@ -35,14 +35,11 @@ môže byť ľubovoľne veľa.
 
 ![Pridanie termínu](docs/screenshots/03-pridat-termin.png)
 
-### Zabudnuté heslo
+### Heslo správcu
 
-Heslo sa mení v Nastaveniach termínov (sekcia Zmena hesla). Nové heslo sa uloží do
-databázy a má prednosť pred heslom z konfigurácie.
-
-Ak heslo zabudnete, niekto s prístupom k databáze (napr. cez phpMyAdmin na porte 8081)
-musí v tabuľke `settings` zmazať riadok `admin_password_hash`. Potom opäť platí pôvodné
-heslo z konfigurácie (`ADMIN_PASSWORD_HASH`).
+Heslo sa nastavuje iba v konfigurácii servera ako bcrypt hash v `ADMIN_PASSWORD_HASH`
+(súbor `.env` alebo `Config.toml`, pozri [Inštalácia](#inštalácia)). V administrácii sa
+zmeniť nedá. Po zmene hashu treba aplikáciu reštartovať.
 
 ## Inštalácia
 
@@ -77,7 +74,7 @@ Hodnoty sa čítajú z `Config.toml` alebo z premenných prostredia (tie majú p
 | `Config.toml`         | Premenná prostredia   | Predvolené | Význam                                   |
 | --------------------- | --------------------- | ---------- | ---------------------------------------- |
 | `database_url`        | `DATABASE_URL`        | –          | `mysql://user:heslo@host/databaza`       |
-| `admin_password_hash` | `ADMIN_PASSWORD_HASH` | –          | bcrypt hash úvodného hesla správcu       |
+| `admin_password_hash` | `ADMIN_PASSWORD_HASH` | –          | bcrypt hash hesla správcu                |
 | `rocket_port`         | `ROCKET_PORT`         | `8000`     | port servera                             |
 | `rocket_address`      | `ROCKET_ADDRESS`      | `0.0.0.0`  | adresa servera                           |
 | `static_dir`          | `STATIC_DIR`          | `static`   | priečinok so zostaveným frontendom       |

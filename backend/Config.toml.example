@@ -1,9 +1,7 @@
 # Database connection string
 database_url = "mysql://user:password@127.0.0.1/registration_db"
 
-# Hash of the initial admin password (bcrypt). Once the password is changed
-# in the admin UI (Nastavenia), the new one is stored in the database and
-# this value is no longer used.
+# Hash of the admin password (bcrypt)
 # admin_password_hash = "$2y$12$..."
 
 # Rocket port (default: 8000)

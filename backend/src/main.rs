@@ -111,7 +111,6 @@ fn rocket() -> rocket::Rocket<rocket::Build> {
                 registration::setup::update_session,
                 registration::setup::delete_session,
                 registration::setup::delete_all_registrations,
-                registration::setup::change_password,
             ],
         )
         .mount("/", FileServer::from(&config.static_dir))

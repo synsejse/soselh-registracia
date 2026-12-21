@@ -118,13 +118,6 @@ pub struct AdminLoginRequest {
 
 #[derive(Debug, Deserialize)]
 #[serde(crate = "rocket::serde")]
-pub struct ChangePasswordRequest {
-    pub current_password: String,
-    pub new_password: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(crate = "rocket::serde")]
 pub struct FieldRequest {
     pub code: String,
     pub name: String,

@@ -130,59 +130,6 @@ const secondaryBtn =
                 </div>
             </section>
 
-            <!-- Password -->
-            <section class={sectionClass}>
-                <h2 class={`${headingClass} mb-6`}>Zmena hesla</h2>
-                <form
-                    id="password-form"
-                    class="grid grid-cols-1 md:grid-cols-3 gap-6 items-end"
-                >
-                    <div>
-                        <label for="current-password" class={labelClass}
-                            >Súčasné heslo</label
-                        >
-                        <input
-                            type="password"
-                            id="current-password"
-                            required
-                            autocomplete="current-password"
-                            class={inputClass}
-                        />
-                    </div>
-                    <div>
-                        <label for="new-password" class={labelClass}
-                            >Nové heslo (aspoň 8 znakov)</label
-                        >
-                        <input
-                            type="password"
-                            id="new-password"
-                            required
-                            minlength="8"
-                            autocomplete="new-password"
-                            class={inputClass}
-                        />
-                    </div>
-                    <div>
-                        <label for="new-password-again" class={labelClass}
-                            >Nové heslo znova</label
-                        >
-                        <input
-                            type="password"
-                            id="new-password-again"
-                            required
-                            minlength="8"
-                            autocomplete="new-password"
-                            class={inputClass}
-                        />
-                    </div>
-                    <div class="md:col-span-3">
-                        <button type="submit" class={primaryBtn}
-                            >Zmeniť heslo</button
-                        >
-                    </div>
-                </form>
-            </section>
-
             <!-- Danger zone -->
             <section
                 class="bg-white rounded-2xl shadow-sm border-2 border-red-300 p-6 sm:p-10 mb-10"
@@ -816,33 +763,8 @@ const secondaryBtn =
         }
 
         // ------------------------------------------------------------------
-        // Password and clearing registrations
+        // Clearing registrations
         // ------------------------------------------------------------------
-
-        async function changePassword(e: Event) {
-            e.preventDefault();
-            const form = e.target as HTMLFormElement;
-            const current = $<HTMLInputElement>("current-password").value;
-            const next = $<HTMLInputElement>("new-password").value;
-            const again = $<HTMLInputElement>("new-password-again").value;
-            if (next !== again) {
-                showMessage("Nové heslá sa nezhodujú", "error");
-                return;
-            }
-            try {
-                await api.admin.changePassword(current, next);
-                form.reset();
-                showMessage(
-                    "Heslo bolo zmenené. Ostatné prihlásené zariadenia boli odhlásené.",
-                    "success",
-                );
-            } catch (error: any) {
-                showMessage(
-                    error.message || "Heslo sa nepodarilo zmeniť",
-                    "error",
-                );
-            }
-        }
 
         const CLEAR_WORD = "VYMAZAŤ";
 
@@ -887,7 +809,6 @@ const secondaryBtn =
             );
             $("session-form").addEventListener("submit", saveSession);
             $("field-form").addEventListener("submit", saveField);
-            $("password-form").addEventListener("submit", changePassword);
             $("clear-confirm-input").addEventListener("input", (e) => {
                 $<HTMLButtonElement>("clear-btn").disabled =
                     (e.target as HTMLInputElement).value.trim().toUpperCase() !==
