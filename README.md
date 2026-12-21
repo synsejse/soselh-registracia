@@ -61,11 +61,25 @@ htpasswd -bnBC 12 "" 'vase-heslo' | tr -d ':\n'
 
 V `.env` dajte hash do jednoduchých úvodzoviek, inak Docker Compose pokazí znaky `$`.
 
-### Bez Dockeru
+### Bez Dockeru (Linux x86_64)
 
-`./build_release.sh` vytvorí `soselh-registration-release.zip` so serverom, frontendom a
-vzorovým `Config.toml`. Na serveri treba MariaDB/MySQL a knižnicu `libmysqlclient`.
-Rozbaľte archív, vyplňte `Config.toml` a spustite `start.sh`.
+Hotový balík `soselh-registration-linux-x86_64.zip` (server, frontend, vzorový
+`Config.toml` a `start.sh`) zostavuje GitHub Actions
+([`.github/workflows/build.yml`](.github/workflows/build.yml)):
+
+- **Vydanie:** po pushnutí tagu, napr. `git tag v1.0.0 && git push origin v1.0.0`, sa
+  vytvorí [GitHub Release](../../releases) s priloženým zip súborom.
+- **Testovacie zostavenie:** každý push do `main` a každý pull request zostaví balík. Nájdete
+  ho v záložke *Actions* pri danom behu, v časti *Artifacts*.
+
+Balík beží na Debiane 12+ a Ubuntu 22.04+. Na serveri treba MariaDB/MySQL a knižnice:
+
+```sh
+sudo apt install libmariadb3 libssl3
+```
+
+Rozbaľte archív, vyplňte `Config.toml` (alebo nastavte premenné prostredia) a spustite
+`start.sh`.
 
 ### Konfigurácia
 
